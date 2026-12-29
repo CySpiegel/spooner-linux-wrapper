@@ -82,7 +82,7 @@ parts under their own licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES
 Once a day GitHub looks for a new Spooner Systems version. If there is one, it builds the wrapper for it, installs it on
 Ubuntu, Debian, AlmaLinux 10 (built to match RHEL 10), Fedora, openSUSE, CachyOS and Bazzite, and runs it with the real
 app and a stand-in for the game (`tests/compat.py`). If all of that passes, the wrapper is published under the app's
-version number. If not, nothing is published and an issue is opened here.
+version number. If not, nothing is published and an issue is opened here, with the end of the failed log in it.
 
 The app is downloaded for the test only, then thrown away with the test machine. It is never stored or published here.
 

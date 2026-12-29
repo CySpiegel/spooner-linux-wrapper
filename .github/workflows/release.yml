@@ -156,20 +156,19 @@ jobs:
           N
           gh release create "$tag" p/* --target "$GITHUB_SHA" --title "Linux wrapper $VERSION (unofficial)" --notes-file notes.md
 
+  # opens an issue with the end of each failed log in it
   tell:
     needs: [check, build, compat, test, release]
-    if: failure() && github.event_name != 'push'
+    if: failure()
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
+      actions: read
       issues: write
     steps:
-      - name: Open an issue, once for each version
-        env:
+      - uses: actions/checkout@v4
+      - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.check.outputs.version }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          title="Not released: wrapper ${VERSION:-(version not found)}"
-          if gh issue list --state open --limit 100 --json title --jq '.[].title' | grep -qxF "$title"; then exit; fi
-          gh issue create --title "$title" --body "A build or test failed, so nothing was published. What went wrong: $RUN"
+        run: packaging/report.sh "$GITHUB_RUN_ID" "$VERSION"
