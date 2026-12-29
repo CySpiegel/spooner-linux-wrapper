@@ -84,7 +84,7 @@ class Window(QWidget):
         self.setWindowTitle("Spooner Systems - first start")
         self.setMinimumWidth(520)
         text = QLabel("<b>Spooner Systems isn't on this PC yet.</b><br><br>It can be downloaded from its official GitHub page now: about 940 MB, "
-                      "and 2 GB once unpacked. It is CitizenSpooner's work, under its own "
+                      "and 2 GB once unpacked. It belongs to CitizenSpooner, who holds all rights to it, under its own "
                       "<a href='https://github.com/citizenspooner/SpoonerSystems-Beta/blob/main/LICENSE'>license</a>.<br><br>"
                       "This Linux wrapper is unofficial and not supported by them.")
         text.setWordWrap(True)

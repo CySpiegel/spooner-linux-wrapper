@@ -127,7 +127,7 @@ def main():
     again.clicked.connect(lambda: put(restart=time.time()))
     lay.addWidget(say)
     lay.addWidget(again)
-    about = QLabel("Unofficial Linux wrapper, MIT license. It uses Qt and PySide6 under the LGPL v3: "
+    about = QLabel("Unofficial Linux wrapper by CySpiegel, LGPL v3. Spooner Systems itself belongs to CitizenSpooner, who holds all rights to it. Uses Qt and PySide6 under the LGPL v3: "
                    "<a href='https://github.com/CySpiegel/spooner-linux-wrapper/blob/main/THIRD-PARTY-NOTICES.md'>licenses and source code</a>.")
     about.setWordWrap(True)
     about.setOpenExternalLinks(True)

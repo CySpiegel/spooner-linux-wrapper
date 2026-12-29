@@ -3,6 +3,10 @@
 Runs [Spooner Systems](https://github.com/citizenspooner/SpoonerSystems-Beta), the Star Citizen dashboard, on Linux.
 It is not made, checked or supported by CitizenSpooner or Cloud Imperium. Please don't report its problems to them.
 
+> **Disclaimer.** Spooner Systems is not mine. It belongs to CitizenSpooner, who holds all rights to it, and it stays under
+> [his own license](https://github.com/citizenspooner/SpoonerSystems-Beta/blob/main/LICENSE). I own only this Linux wrapper.
+> Star Citizen, its ships and names belong to Cloud Imperium.
+
 **This repository and its downloads contain none of Spooner Systems.** You install the wrapper and open it. It then
 downloads the app to your PC from the official page, sets it up and starts it. The app's files are not changed, and it
 stays under its own LICENSE.
@@ -74,8 +78,10 @@ This changes at once, and only does work while an MFD is on show. Gliding bars c
 
 ## License
 
-The wrapper's code is under the [MIT license](LICENSE). The packages include Qt and PySide6 under the LGPL v3, and other
-parts under their own licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). None of this covers Spooner Systems.
+- **Spooner Systems:** © CitizenSpooner, all rights his. It is not in this repository or its downloads, and nothing here gives you
+  any rights to it.
+- **This wrapper:** © 2026 CySpiegel, under the [GNU LGPL v3](LICENSE), the license Qt itself is used under here.
+- **Qt, PySide6 and the other parts in the packages:** their own licenses, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## How releases are made
 

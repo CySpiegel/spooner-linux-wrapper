@@ -34,8 +34,9 @@ with open(modules, "w", encoding="utf-8") as f:
 cfg = {
     "name": "spooner-systems-linux", "arch": "amd64", "platform": "linux", "version": version, "version_schema": "none", "release": "1",
     "section": "games", "priority": "optional", "maintainer": "CySpiegel <CySpiegel@users.noreply.github.com>",
-    "homepage": "https://github.com/CySpiegel/spooner-linux-wrapper", "license": "MIT AND LGPL-3.0-only AND LGPL-2.1-or-later AND BSD-3-Clause AND Apache-2.0 AND PSF-2.0",
+    "homepage": "https://github.com/CySpiegel/spooner-linux-wrapper", "license": "LGPL-3.0-only AND LGPL-2.1-or-later AND MIT AND BSD-3-Clause AND Apache-2.0 AND PSF-2.0",
     "description": "Unofficial Linux wrapper for Spooner Systems, a Star Citizen dashboard.\n"
+                   "Spooner Systems belongs to CitizenSpooner, who holds all rights to it.\n"
                    "It does not contain Spooner Systems: the first start downloads that from its official page.\n"
                    "Lets the person logged in at this PC use /dev/uinput, so the dash can press keybinds.",
     "contents": [

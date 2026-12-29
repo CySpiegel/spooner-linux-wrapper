@@ -1,9 +1,10 @@
 # Licenses of what the packages include
 
-The wrapper's own code is under the MIT license (`LICENSE`). That covers this repository's code only.
+The wrapper's own code is © 2026 CySpiegel, under the GNU LGPL version 3 (`LICENSE`, with the GPL it builds on in
+`licenses/GPL-3.0.txt`). That covers this repository's code only.
 
-**Spooner Systems is not included** and not covered by it. The first start downloads it from its official page. It is
-CitizenSpooner's work under its own license, and the ship models in it belong to Cloud Imperium.
+**Spooner Systems is not included** and not covered by it. It belongs to CitizenSpooner, who holds all rights to it. The first
+start downloads it from its official page, under its own license. The ship models in it belong to Cloud Imperium.
 
 The packages also carry these, unchanged, as separate files under `runtime/`:
 
