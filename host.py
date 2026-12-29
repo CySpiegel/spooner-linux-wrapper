@@ -24,9 +24,15 @@ STARTED_WITH = {k[len("SPOONER_WAS_"):]: v for k, v in os.environ.items() if k.s
 os.environ.setdefault("QT_QPA_PLATFORM", os.environ.get("SPOONER_QT_PLATFORM", "xcb"))
 STATE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "spooner-systems-linux")
 SOFT_FILE = os.path.join(STATE, "safe-drawing")
-SOFT = os.environ.get("SPOONER_SOFTWARE") == "1" or os.path.exists(SOFT_FILE)      # see App.check_picture
-os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--autoplay-policy=no-user-gesture-required " +
-                      ("--ignore-gpu-blocklist --disable-gpu-compositing" if SOFT else "--ignore-gpu-blocklist"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import perf  # noqa: E402
+
+SPEED = perf.settings()
+# gpu, cpu (the graphics card isn't used at all) or safe (see App.check_picture)
+DRAW = "cpu" if SPEED["draw"] == "cpu" else "safe" if os.environ.get("SPOONER_SOFTWARE") == "1" or os.path.exists(SOFT_FILE) else "gpu"
+SOFT = DRAW != "gpu"
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--autoplay-policy=no-user-gesture-required " + {
+    "gpu": "--ignore-gpu-blocklist", "safe": "--ignore-gpu-blocklist --disable-gpu-compositing", "cpu": "--disable-gpu --disable-gpu-compositing --disable-3d-apis"}[DRAW])
 
 from PySide6.QtCore import QEvent, QFile, QIODevice, QObject, QPoint, QRect, QStandardPaths, Qt, QTimer, QUrl, Signal, Slot  # noqa: E402
 from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPixmap  # noqa: E402
@@ -651,11 +657,11 @@ class App(QObject):
         log("the window stayed blank: starting again with the safer way of drawing (delete %s to try the GPU again)" % SOFT_FILE)
         with open(SOFT_FILE, "w") as f:
             f.write("The GPU picture was blank. Delete this file to try again.\n")
-        os.environ.pop("QTWEBENGINE_CHROMIUM_FLAGS", None)
         self.restart()
 
     def restart(self):
         self.quitting = True
+        os.environ.pop("QTWEBENGINE_CHROMIUM_FLAGS", None)          # worked out again for the settings as they are now
         self.svc.terminate()
         self.svc.wait(10)
         os.closerange(3, 4096)                     # or the new copy would hold on to the old one's sockets
@@ -924,9 +930,54 @@ class App(QObject):
         add("Game overlay", lambda: self.main.do_overlay_set({"on": not self.cfg.get("overlay", True)}), bool(self.cfg.get("overlay", True)))
         if any(w.ghost for w in [self.main, *self.wins.values()]):
             add("Turn click-through off", lambda: [w.set_see({"ghost": False}) for w in [self.main, *self.wins.values()]])
+        mfd = m.addMenu("MFD smoothness")
+        for k in perf.LEVELS:
+            add(k.capitalize(), lambda k=k: self.set_speed(mfd=k), self.speed["mfd"] == k, mfd)
+        add("Performance...", lambda: subprocess.Popen([sys.executable, os.path.join(HERE, "perf.py")], start_new_session=True))
         add("Reload", self.main.go)
         m.addSeparator()
         add("Quit", self.quit)
+
+    # ---- performance settings (perf.py)
+    def smooth(self):
+        """Give the page smooth.js with the chosen level: now where it is open, and to every page opened later."""
+        lv = json.dumps(perf.LEVELS[self.speed["mfd"]])
+        try:
+            with open(os.path.join(HERE, "smooth.js"), encoding="utf-8") as fh:
+                code = fh.read().replace("%LEVEL%", lv)
+        except OSError as e:
+            return log("smoother MFD screens: %s" % e)
+        for s in self.profile.scripts().find("smooth"):
+            self.profile.scripts().remove(s)
+        m = QWebEngineScript()
+        m.setName("smooth")
+        m.setSourceCode(code)
+        m.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        m.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        self.profile.scripts().insert(m)
+        for w in [self.main, *self.wins.values()] if self.main else []:
+            w.view.page().runJavaScript("window.__spoonerSmooth && window.__spoonerSmooth.set(%s)" % lv)
+
+    def set_speed(self, **d):
+        perf.write(perf.FILE, dict(perf.read(perf.FILE), **d))
+        self.mind_speed()
+
+    def mind_speed(self):
+        try:
+            at = os.stat(perf.FILE).st_mtime_ns
+        except OSError:
+            return
+        if at == self.speed_at or self.quitting:
+            return
+        self.speed_at, was, self.speed = at, self.speed, perf.settings()
+        if self.speed["mfd"] != was["mfd"]:
+            self.smooth()
+            log("MFD smoothness: " + self.speed["mfd"])
+        if self.speed.get("restart") != was.get("restart"):
+            if self.speed["draw"] == "gpu" and os.path.exists(SOFT_FILE):       # asked for: give the graphics card another try
+                os.remove(SOFT_FILE)
+            log("starting again for the new performance settings")
+            self.restart()
 
     # ---- the end
     def quit(self):
@@ -975,6 +1026,16 @@ class App(QObject):
             QMessageBox.critical(None, "Spooner Systems", "This isn't the Spooner Systems folder:\n" + ROOT)
             return 1
         self.port = self.pick_port()
+        if self.cfg.get("smooth", True) is False and not os.path.exists(perf.FILE):       # how 0.2.11.4 and before did it
+            perf.write(perf.FILE, {"mfd": "off"})
+        self.speed, self.main = perf.settings(), None
+        try:
+            self.speed_at = os.stat(perf.FILE).st_mtime_ns
+        except OSError:
+            self.speed_at = 0
+        if self.speed["game_first"] and os.nice(0) < 10:            # everything started from here gets this too
+            os.nice(10 - os.nice(0))
+        perf.write(perf.RUNNING, {"pid": os.getpid(), "draw": DRAW, "asked": self.speed["draw"], "game_first": os.nice(0) >= 10})
         self.win, self.kb, self.ours = keys.Windows(), keys.Keyboard(log), set()
         self.profile = QWebEngineProfile("spooner", self)
         self.profile.setPersistentStoragePath(os.path.join(STATE, "web"))
@@ -998,17 +1059,7 @@ class App(QObject):
         s.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
         s.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
         self.profile.scripts().insert(s)
-        if self.cfg.get("smooth", True) is not False:           # "smooth": false in data/window.json switches it off
-            try:
-                with open(os.path.join(HERE, "smooth.js"), encoding="utf-8") as fh:
-                    m = QWebEngineScript()
-                    m.setName("smooth")
-                    m.setSourceCode(fh.read().replace("%SOFT%", "1" if SOFT else "0"))
-                    m.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-                    m.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-                    self.profile.scripts().insert(m)
-            except OSError as e:
-                log("smoother MFD screens: %s" % e)
+        self.smooth()
         self.banner, self.main = Banner(), Dash()
         self.main.setWindowFlag(WEB.WindowStaysOnTopHint, self.main.pinned())
         self.make_tray()
@@ -1021,9 +1072,9 @@ class App(QObject):
         for sig in (signal.SIGINT, signal.SIGTERM):
             signal.signal(sig, lambda *_: self.quit())
         beat = QTimer(self, interval=500)           # lets Python see the signals above
-        beat.timeout.connect(lambda: None)
+        beat.timeout.connect(self.mind_speed)
         beat.start()
-        log("linux port started: " + ROOT)
+        log("linux port started: %s (drawn by: %s, MFD smoothness: %s)" % (ROOT, DRAW, self.speed["mfd"]))
         return self.qt.exec()
 
 

@@ -36,6 +36,25 @@ keyboard. The packages set that up. With the `.tar.gz`, run `./install.sh --keys
 To tell which window is in front, the wrapper uses X11 or XWayland. If Wine runs in its native Wayland mode, it asks
 Hyprland, Sway, Niri, or KDE (install `kdotool`). GNOME can't be asked, so there the buttons press nothing.
 
+## Performance: how smooth, and what it may use
+
+Open **Spooner Systems Performance** from your app menu, choose **Performance...** in the tray menu, or run
+`spooner-systems --performance`. It also shows how much of your processor the dash is using.
+
+| MFD smoothness | Updates a second | Bars glide | 3D ship |
+|---|---|---|---|
+| Off | 2, as in the original app | no | as in the original |
+| Light | up to 5 | no | up to 15 FPS |
+| **Balanced** (default) | up to 10 | no | as in the original |
+| Smooth | up to about 15 | yes | up to 60 FPS |
+
+This changes at once, and only does work while an MFD is on show. Gliding bars cost the most, so only Smooth has them.
+
+- **What draws the dash:** the graphics card (default), or the processor only. The second leaves the graphics card to the game,
+  but there is no 3D ship or 3D map. If the graphics card gives a blank window, the wrapper switches to safer drawing by
+  itself. Press *Restart the dash* in that window, or delete `~/.local/share/spooner-systems-linux/safe-drawing`, to retry.
+- **The game goes first** (on by default): when the processor is busy, Linux serves the game before the dash.
+
 ## Not in this version
 
 - MINING > AUTO-READ and MAP > EXACT SPOT (they use Windows' text reader), and the scanner picture in reports
@@ -48,14 +67,15 @@ Hyprland, Sway, Niri, or KDE (install `kdotool`). GNOME can't be asked, so there
 
 - App updates install only when you press INSTALL. A new version can need a new version of this wrapper.
 - A blank window: the wrapper notices after 9 seconds and starts again with safer drawing.
-- The MFD screens move more smoothly than in the Windows app (`smooth.js`): they change as the game sends data instead of
-  twice a second. `"smooth": false` in the app's `data/window.json` turns that off.
-- Choppy everywhere? If `~/.local/share/spooner-systems-linux/safe-drawing` exists, GPU drawing is off. Delete it and start
-  the app again to retry.
 - A telemetry passphrase you type in is kept in the app's `data` folder, readable by you only but not encrypted.
 - Reports you send from the app are marked "UNOFFICIAL LINUX PORT".
 - Remove it with your package manager, or `./install.sh --uninstall` for the `.tar.gz`. The app and your settings stay in
   `~/.local/share/spooner-systems-linux`.
+
+## License
+
+The wrapper's code is under the [MIT license](LICENSE). The packages include Qt and PySide6 under the LGPL v3, and other
+parts under their own licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). None of this covers Spooner Systems.
 
 ## How releases are made
 

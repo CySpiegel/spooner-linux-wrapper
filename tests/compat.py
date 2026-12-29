@@ -12,6 +12,9 @@ import urllib.request
 
 import websocket
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import perf  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 wrapper, app = map(os.path.abspath, sys.argv[1:3])
 home = tempfile.mkdtemp()
@@ -94,6 +97,16 @@ def main():
       setTimeout(()=>done({draws:((window.__spoonerSmooth||{}).draws-d)/5,rebuilt}),5000)})""") or {}
     check("smooth MFDs: drawn as data comes", (r.get("draws") or 0) >= 4, "%s a second" % r.get("draws"))
     check("smooth MFDs: changed in place", r.get("rebuilt") == 0, r)
+    # the performance settings, changed while it runs
+    for name, lo, hi in (("off", 0, 0), ("light", 2, 5.5), ("balanced", 4, 10.5), ("smooth", 6, 25)):
+        with open(home + "/.local/share/spooner-systems-linux/performance.json", "w") as f:
+            json.dump({"mfd": name}, f)
+        time.sleep(2)
+        n = js("new Promise(done=>{const s=window.__spoonerSmooth,d=s.draws;setTimeout(()=>done((s.draws-d)/4),4000)})")
+        a, t = perf.used(running[-1].pid), time.time()
+        time.sleep(5)
+        cost = sum(v - a.get(p, 0) for p, v in perf.used(running[-1].pid).items()) / (time.time() - t)
+        check("MFD smoothness %s" % name, n is not None and lo <= n <= hi, "%s a second, %d%% of one processor core" % (n, cost * 100))
     subprocess.run("xdotool search --name '^Star Citizen' windowactivate --sync", shell=True, env=dict(os.environ, DISPLAY=DISPLAY))
     time.sleep(1)
     said = js("""new Promise(r=>{chrome.webview.addEventListener('message',e=>{const d=JSON.parse(e.data);if(d.type==='pressed'&&d.action==='v_lights')r(d)});

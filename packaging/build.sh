@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="${1:?wrapper version}"; app="${2:?Spooner Systems version it is for}"; name="spooner-systems-linux-$version-x86_64"
 rm -rf dist; mkdir -p "dist/$name"; out="$PWD/dist/$name"
-cp -a ./*.py ./*.js spooner-systems install.sh requirements.txt README.md packaging "$out/"
+cp -a ./*.py ./*.js spooner-systems install.sh requirements.txt README.md LICENSE THIRD-PARTY-NOTICES.md licenses packaging "$out/"
 echo "$version" > "$out/PORT-VERSION"; echo "$app" > "$out/APP-VERSION"      # the first start fetches exactly that one
 
 # a relocatable Python 3.13 (the app's backend is compiled for exactly that one)
@@ -17,8 +17,7 @@ uv pip install --python "$out/runtime/bin/python3" --break-system-packages --no-
 site="$(echo "$out"/runtime/lib/python3.13/site-packages)"
 rm -rf "$out"/runtime/{share,include} "$out"/runtime/lib/python3.13/{test,idlelib,tkinter,ensurepip,turtledemo} "$out"/runtime/lib/{tcl*,tk*,itcl*,thread*,libtcl*,libtk*}
 rm -rf "$site"/PySide6/{*.pyi,Qt/qml,Qt/translations/*.qm,examples,glue,include,typesystems,assistant,designer,linguist,lrelease,lupdate,qmlls,qmllint,qmlformat,balsam,balsamui,svgtoqml}
-rm -f "$site"/PySide6/{Qt3D*,QtCharts*,QtDataVis*,QtGraphs*,QtDesigner*,QtMultimedia*,QtSensors*,QtBluetooth*,QtNfc*,QtSql*,QtTest*,QtRemote*,QtScxml*,QtStateMachine*,QtTextToSpeech*,QtSerial*,QtLocation*,QtSpatialAudio*,QtHelp*}
-( cd "$site/PySide6/Qt/lib" && rm -f libQt6{3D,Charts,DataVis,Graphs,Designer,Multimedia,Sensors,Bluetooth,Nfc,Test,Remote,Scxml,StateMachine,TextToSpeech,Serial,Location,SpatialAudio,Help,ShaderTools,Quick3D,VirtualKeyboard}* libav*.so* libsw*.so* )
+python3 packaging/trim.py "$out/runtime"
 find "$out" -name __pycache__ -type d -prune -exec rm -rf {} +
 
 # small X11 libraries that RHEL doesn't ship (used only where the system lacks them)

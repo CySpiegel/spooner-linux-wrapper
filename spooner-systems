@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts Spooner Systems on Linux. Usage: spooner-systems [--selftest] [app folder]
+# Starts Spooner Systems on Linux. Usage: spooner-systems [--performance | --selftest] [app folder]
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 # what these were before: programs opened from the dash (your browser) get them back
@@ -26,6 +26,7 @@ if [ -d "${SPOONER_LIBS:-/nonexistent}" ]; then
   use="$("$py" "$here/selftest.py" --libs)"
   [ -z "$use" ] || export LD_LIBRARY_PATH="$use${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
+if [ "${1:-}" = --performance ]; then exec "$py" "$here/perf.py"; fi
 saved="${XDG_CONFIG_HOME:-$HOME/.config}/spooner-systems-linux/app-folder"
 app="${1:-${SPOONER_APP:-}}"
 [ -n "$app" ] || app="$(cat "$saved" 2>/dev/null || true)"

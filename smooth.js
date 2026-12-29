@@ -1,13 +1,12 @@
-// Smoother MFD screens, added to the page by the Linux add-on. The app's own files are not changed.
+// Smoother MFD screens, added to the page by the Linux wrapper. The app's own files are not changed.
 // The app draws these screens twice a second and builds each one again from nothing every time. Here:
 //  - a screen is changed in place (only what is different), so the ship stays put and bars can move
-//  - with the game sending data, screens on show are drawn as it arrives, up to about 15 times a second
-//  - bars glide between values, and the ship is drawn at the screen's own rate while an MFD shows it
+//  - with the game sending data, screens on show are drawn as it arrives
+//  - bars glide between values, and the ship can be drawn more often while an MFD shows it
+// How much of this is done is the user's choice (perf.py): set() changes it while the page is open.
 (() => {
   if (window.__spoonerSmooth || !/^\/(index\.html)?$/.test(location.pathname)) return;
-  // SOFT: the add-on had to switch GPU drawing off (host.py). Every change is then paid for by the processor: no gliding, fewer draws
-  const SOFT = "%SOFT%" === "1", EVERY = SOFT ? 110 : 50;
-  const st = window.__spoonerSmooth = { on: true, soft: SOFT, draws: 0, ms: 0 };
+  const st = window.__spoonerSmooth = { draws: 0, ms: 0, set(o) { Object.assign(st, { on: true, every: 100, glide: false, ship: 0 }, o); looks(); } };
   const isScreen = e => e.nodeType === 1 && e.tagName === "SECTION" && e.classList.contains("mfd");
 
   // ---- change in place
@@ -50,12 +49,13 @@
 
   // ---- bars glide (as long as one step of data takes, so they never lag behind)
   const css = document.createElement("style");
-  css.textContent = `
-    .mfd { contain: layout paint style }` + (SOFT ? "" : `
+  const looks = () => css.textContent = !st.on ? "" : `
+    .mfd { contain: layout paint style }` + (!st.glide ? "" : `
     .mfd .mfd-meter i, .mfd .mfd-vbar i { transition: width .12s linear, height .12s linear; transform: translateZ(0) }
     .mfd .mfd-ring path { transition: stroke .2s linear }
     @media (prefers-reduced-motion: reduce) { .mfd i, .mfd path { transition: none !important } }`);
   const addCss = () => document.head ? document.head.appendChild(css) : requestAnimationFrame(addCss);
+  st.set(%LEVEL%);
   addCss();
 
   // ---- draw as the data comes
@@ -72,17 +72,21 @@
     document.dispatchEvent(new CustomEvent("psa-redo", { detail: { retick: true } }));   // the app's own "draw now"
     const took = performance.now() - now;
     slow = slow * .8 + took * .2;
-    nextAt = now + Math.max(EVERY, slow * 4);                       // never more than about a quarter of the time on drawing
+    nextAt = now + Math.max(st.every, slow * 4);                       // never more than about a quarter of the time on drawing
     st.draws++; st.ms = slow;
   }, 16);
 
-  // ---- the ship, at the screen's rate instead of 24 to 30
+  // ---- the ship, at the rate you chose instead of 24 to 30
   later(() => import(location.origin + "/app-js/ship3d.js").then(m => {
     const P = m.ShipViewer && m.ShipViewer.prototype, frame = P && P.frame;
     if (!frame) return;
     P.frame = function (t) {
-      const mf = st.on && this.el && this.el.classList && this.el.classList.contains("mfd-holo");
-      if (mf && !SOFT && t - (this.last || 0) >= 14) this.dirty = true;   // about 60 a second at most, on a faster screen too
+      const mf = st.on && st.ship && this.el && this.el.classList && this.el.classList.contains("mfd-holo");
+      if (mf) {
+        const due = t - (this.last || 0) >= 1000 / st.ship - 3;
+        if (st.ship >= 30) { if (due) this.dirty = true; }              // more often than the app would
+        else if (!due) { this.raf = requestAnimationFrame(t => this.frame(t)); return; }   // less often
+      }
       return frame.call(this, t);
     };
   }).catch(e => console.error("smooth ship", String(e))));

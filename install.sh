@@ -46,7 +46,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --keys) setup_keys; exit ;;
   --no-keys) keys=no; shift ;;
   --uninstall)
-    rm -rf "$dest" "$data/applications/spooner-systems.desktop" "$HOME/.local/bin/spooner-systems"
+    rm -rf "$dest" "$data/applications/spooner-systems.desktop" "$data/applications/spooner-systems-performance.desktop" "$HOME/.local/bin/spooner-systems"
     echo "Removed. Your app folder is still at: $(cat "$conf/app-folder" 2>/dev/null || echo '(none)')"
     if [ -e "$rule" ]; then echo "To undo key presses too: sudo rm $rule /etc/modules-load.d/spooner-systems.conf"; fi
     exit ;;

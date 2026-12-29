@@ -151,6 +151,8 @@ jobs:
           | Bazzite, anything else | unpack the \`.tar.gz\`, then \`./install.sh\` (without sudo) |
 
           Spooner Systems itself isn't included. The first start downloads it from its official page (about 940 MB) and sets it up.
+
+          Includes Qt and PySide6 under the LGPL v3. [Licenses and where to get the source code](https://github.com/$GH_REPO/blob/$tag/THIRD-PARTY-NOTICES.md)
           N
           gh release create "$tag" p/* --target "$GITHUB_SHA" --title "Linux wrapper $VERSION (unofficial)" --notes-file notes.md
 
