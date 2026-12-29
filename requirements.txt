@@ -1,0 +1,6 @@
+PySide6-Essentials==6.12.1
+PySide6-Addons==6.12.1
+grpcio==1.86.1
+protobuf==6.31.1
+python-xlib==0.33
+PySide6-WebEngine==6.12.1.140

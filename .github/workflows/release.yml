@@ -1,0 +1,173 @@
+name: Release
+
+# Once a day: is there a new Spooner Systems version? If so, build the wrapper for it, test it, and publish it under the
+# same version number. If a test fails nothing is published and an issue is opened.
+# Spooner Systems itself is only downloaded for the test, on a machine that is thrown away. It is never stored or published.
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  push:
+    branches: [main]
+    paths-ignore: ["README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      app: ${{ steps.v.outputs.app }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          app="$(packaging/version.sh app)"
+          v="$(APP_VERSION="$app" packaging/version.sh)"
+          build=true
+          if [ "$EVENT" = schedule ] && [ -n "$(git ls-remote --tags origin "refs/tags/v$v")" ]; then build=false; fi
+          echo "Spooner Systems $app, wrapper $v, build: $build" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'app=%s\nversion=%s\nbuild=%s\n' "$app" "$v" "$build" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        env:
+          NFPM_SHA256: a80d5f724ed70b192ffa8a2bde469c013cef559c8afa3441eb51dd9a918beb6b
+          VERSION: ${{ needs.check.outputs.version }}
+          APP: ${{ needs.check.outputs.app }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-util1 libxkbcommon-x11-0 libxkbfile1
+          pipx install uv
+          curl -fsSL -o /tmp/nfpm.tgz https://github.com/goreleaser/nfpm/releases/download/v2.43.0/nfpm_2.43.0_Linux_x86_64.tar.gz
+          echo "$NFPM_SHA256  /tmp/nfpm.tgz" | sha256sum -c
+          sudo tar -C /usr/local/bin -xf /tmp/nfpm.tgz nfpm
+          packaging/build.sh "$VERSION" "$APP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/*
+          compression-level: 0
+          retention-days: 7
+
+  # does it work with this version of the app?
+  compat:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: p
+      - name: Install the wrapper
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./p/*.deb xvfb openbox xdotool python3-venv
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q -r tests/requirements.txt
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Run the real app through it
+        env:
+          APP: ${{ needs.check.outputs.app }}
+        run: |
+          echo "127.0.0.1 party.citizenspooner.com" | sudo tee -a /etc/hosts >/dev/null   # a test has no business on his server
+          mkdir /tmp/app
+          curl -fsSL --retry 3 "https://github.com/citizenspooner/SpoonerSystems-Beta/archive/refs/tags/v$APP.tar.gz" | tar xz --strip-components=1 -C /tmp/app
+          /tmp/v/bin/python tests/compat.py /usr/lib/spooner-systems-linux /tmp/app
+
+  # does it install and start on each system?
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Ubuntu 24.04", image: "docker.io/library/ubuntu:24.04", install: "apt-get update && apt-get install -y --no-install-recommends /p/*.deb" }
+          - { name: "Debian 13", image: "docker.io/library/debian:13", install: "apt-get update && apt-get install -y --no-install-recommends /p/*.deb" }
+          - { name: "AlmaLinux 10 (RHEL 10)", image: "docker.io/library/almalinux:10", install: "dnf install -y /p/*.rpm" }
+          - { name: "Fedora", image: "docker.io/library/fedora:latest", install: "dnf install -y /p/*.rpm" }
+          - { name: "openSUSE Tumbleweed", image: "docker.io/opensuse/tumbleweed:latest", install: "zypper --non-interactive install --allow-unsigned-rpm /p/*.rpm" }
+          - { name: "CachyOS", image: "docker.io/cachyos/cachyos:latest", install: "pacman -Syu --noconfirm && pacman -U --noconfirm /p/*.pkg.tar.zst" }
+          # as it ships: nothing is installed first
+          - { name: "Bazzite (tarball)", image: "ghcr.io/ublue-os/bazzite:stable", install: "touch /run/ostree-booted; useradd -m u; mkdir /tmp/t; tar xf /p/*.tar.gz --strip-components=1 -C /tmp/t; chown -R u /tmp/t; setpriv --reuid u --regid u --clear-groups env HOME=$(eval echo ~u) USER=u bash -c 'cd; /tmp/t/install.sh --no-keys && test -f ~/.local/share/applications/spooner-systems.desktop'; export PATH=$(eval echo ~u)/.local/bin:$PATH" }
+    name: test on ${{ matrix.name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: p
+      - name: Install and start it in a clean ${{ matrix.name }}
+        env:
+          INSTALL: ${{ matrix.install }}
+        run: |
+          # podman: the Bazzite image has more layers than docker can unpack
+          sudo -E podman run --rm --shm-size=1g --security-opt label=disable -e INSTALL -v "$PWD/p:/p:ro" "${{ matrix.image }}" \
+            bash -c 'set -e; eval "$INSTALL"; spooner-systems --selftest'
+
+  release:
+    needs: [check, compat, test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: p
+      - name: Publish if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already published. A wrapper-only fix needs REVISION: see packaging/version.sh."; exit
+          fi
+          cat > notes.md <<N
+          **Unofficial** Linux wrapper for [Spooner Systems](https://github.com/citizenspooner/SpoonerSystems-Beta). Not made, checked or supported by CitizenSpooner.
+
+          | Your system | Install |
+          |---|---|
+          | Ubuntu 24.04+, Debian 13 | \`sudo apt install ./spooner-systems-linux-$VERSION-x86_64.deb\` |
+          | RHEL 10, Alma, Rocky, Fedora | \`sudo dnf install ./spooner-systems-linux-$VERSION-x86_64.rpm\` |
+          | CachyOS, Arch | \`sudo pacman -U spooner-systems-linux-$VERSION-x86_64.pkg.tar.zst\` |
+          | Bazzite, anything else | unpack the \`.tar.gz\`, then \`./install.sh\` (without sudo) |
+
+          Spooner Systems itself isn't included. The first start downloads it from its official page (about 940 MB) and sets it up.
+          N
+          gh release create "$tag" p/* --target "$GITHUB_SHA" --title "Linux wrapper $VERSION (unofficial)" --notes-file notes.md
+
+  tell:
+    needs: [check, build, compat, test, release]
+    if: failure() && github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, once for each version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Not released: wrapper ${VERSION:-(version not found)}"
+          if gh issue list --state open --limit 100 --json title --jq '.[].title' | grep -qxF "$title"; then exit; fi
+          gh issue create --title "$title" --body "A build or test failed, so nothing was published. What went wrong: $RUN"

@@ -1,0 +1,2 @@
+# Spooner Systems (Linux add-on): the person logged in at this PC may use the virtual keyboard that presses keybinds
+KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Starts Spooner Systems on Linux. Usage: spooner-systems [--selftest] [app folder]
+set -euo pipefail
+here="$(dirname "$(readlink -f "$0")")"
+# what these were before: programs opened from the dash (your browser) get them back
+for v in LD_LIBRARY_PATH SSL_CERT_FILE QT_QPA_PLATFORM QTWEBENGINE_CHROMIUM_FLAGS; do
+  if [ -n "${!v:-}" ]; then export "SPOONER_WAS_$v=${!v}"; fi
+done
+export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+unset PYTHONHOME PYTHONPATH
+if [ -x "$here/runtime/bin/python3" ]; then
+  py="$here/runtime/bin/python3"
+  # small X11 helper libraries some distros don't install; used only where the system lacks them
+  export SPOONER_LIBS="$here/runtime/xlibs"
+  # the included Python doesn't know where each distro keeps its web certificates
+  if [ -z "${SSL_CERT_FILE:-}" ]; then
+    for c in /etc/ssl/certs/ca-certificates.crt /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem /etc/ssl/cert.pem; do
+      if [ -r "$c" ]; then export SSL_CERT_FILE="$c"; break; fi
+    done
+  fi
+else
+  py="$here/.venv/bin/python"          # running from source: see README
+fi
+if [ "${1:-}" = --selftest ]; then exec "$py" "$here/selftest.py"; fi
+if [ -d "${SPOONER_LIBS:-/nonexistent}" ]; then
+  use="$("$py" "$here/selftest.py" --libs)"
+  [ -z "$use" ] || export LD_LIBRARY_PATH="$use${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+saved="${XDG_CONFIG_HOME:-$HOME/.config}/spooner-systems-linux/app-folder"
+app="${1:-${SPOONER_APP:-}}"
+[ -n "$app" ] || app="$(cat "$saved" 2>/dev/null || true)"
+if [ -z "$app" ] || [ ! -f "$app/app/index.html" ]; then
+  "$py" "$here/setup_app.py" || exit 1
+  app="$(cat "$saved")"
+fi
+exec "$py" "$here/host.py" "$app"
