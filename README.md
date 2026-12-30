@@ -92,4 +92,6 @@ version number. If not, nothing is published and an issue is opened here, with t
 
 The app is downloaded for the test only, then thrown away with the test machine. It is never stored or published here.
 
+A commit whose first line starts with `Fix: ` is listed under "Bugs fixed" on the next release page.
+
 `packaging/build.sh 0.2.11 0.2.11` builds the packages by hand. For a wrapper-only fix, see `packaging/version.sh`.

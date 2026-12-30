@@ -129,6 +129,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: packages
@@ -143,7 +145,9 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag is already published. A wrapper-only fix needs REVISION: see packaging/version.sh."; exit
           fi
-          sed "s/@VERSION@/$VERSION/g" packaging/release-notes.md > notes.md
+          packaging/fixed.sh > fixed.md
+          sed -e "s/@VERSION@/$VERSION/g" -e '/^@FIXED@$/{r fixed.md
+          d}' packaging/release-notes.md > notes.md
           gh release create "$tag" p/* --target "$GITHUB_SHA" --title "Linux wrapper $VERSION (unofficial)" --notes-file notes.md
 
   # opens an issue with the end of each failed log in it

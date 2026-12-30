@@ -1,5 +1,6 @@
 **Unofficial** Linux wrapper for [Spooner Systems](https://github.com/citizenspooner/SpoonerSystems-Beta). Not made, checked or supported by CitizenSpooner.
 
+@FIXED@
 ### Install
 
 | Your system | Install |
