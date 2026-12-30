@@ -1,6 +1,7 @@
 """Spooner Systems on Linux: the window, tray icon, on-screen notifications and key presses.
 Takes the place of bin/SpoonerSystems.exe; the page and backend are the app's own.
 Usage: host.py <app folder>"""
+import ctypes
 import glob
 import json
 import os
@@ -8,6 +9,7 @@ import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -141,7 +143,7 @@ class Dash(QWidget):
         super().__init__(None, WEB.Window | WEB.FramelessWindowHint | WEB.WindowDoesNotAcceptFocus)
         self.solo, self.locked, self.name = solo, False, TABS.get(solo, "Org" if solo.startswith("org:") else "Panel" if solo else "")
         self.see, self.hover, self.ghost, self.by_hand, self.away, self.ready = 100, True, False, False, False, False
-        self.typing_from = None
+        self.typing_from, self.typing, self.shown_at = None, False, 0.0
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setWindowTitle(app.cfg.get("name", "Spooner Systems") + (" - " + self.name if solo else ""))
         self.setStyleSheet("background:#04080d")
@@ -300,9 +302,36 @@ class Dash(QWidget):
                      auto=app.auto_screen().name(), on=(self.screen() or app.target()).name())
         self.send(**d)
 
+    # The window tells the desktop that it doesn't want the keyboard, so tapping it never takes you out of the game. But then
+    # the game also kept the mouse when you switched to the dash on purpose (Alt-Tab, the dock), and every click went to the
+    # game. The desktop says "take the focus if you want it" (WM_TAKE_FOCUS) for both: take it, unless it came with a click.
+    def nativeEvent(self, kind, message):
+        try:
+            if bytes(kind) == b"xcb_generic_event_t":
+                e = ctypes.string_at(int(message), 32)
+                k = e[0] & 127
+                if k == 4 or k == 35 and struct.unpack_from("=H", e, 8)[0] in (4, 18):      # a click or a touch
+                    app.pressed_at = time.monotonic()
+                elif k == 33:                                            # a client message
+                    what, proto, when = struct.unpack_from("=III", e, 8)
+                    if what == app.win.atom("WM_PROTOCOLS") and proto == app.win.atom("WM_TAKE_FOCUS"):
+                        QTimer.singleShot(120, lambda: self.switched_to(when))
+        except Exception as x:
+            log("focus: %r" % x)
+        return False, 0
+
+    def switched_to(self, when):
+        now = time.monotonic()
+        if now - app.pressed_at > 0.4 and now - self.shown_at > 1 and self.isVisible() and not self.typing and not app.quitting:
+            app.win.game_in_front()                                      # remembers the game, for the buttons
+            app.win.take_focus(int(self.winId()), when)
+
+    def showEvent(self, e):
+        self.shown_at = time.monotonic()                                 # a new window doesn't take it either
+
     def take_keys(self, on):
         """A text box on the page has the focus: take the keyboard, and give it back to the game after."""
-        h = self.windowHandle()
+        h, self.typing = self.windowHandle(), on
         if on:
             if self.typing_from is None:
                 a = app.win.active()
@@ -812,10 +841,25 @@ class App(QObject):
     # ---- the game
     def front_or_give_back(self):
         """The build in front; hands the keyboard back first when it's one of our own windows that has it."""
-        g = self.win.game_in_front()
-        if not g and self.win.active() in self.ours:
+        g, self.back_to = self.win.game_in_front(), None
+        a = self.win.active()
+        if not g and a in self.ours:
+            for _ in range(25):                    # let the click end first: the game takes the mouse as soon as it can
+                if not self.win.button_down():
+                    break
+                time.sleep(0.02)
+            self.back_to = a
             g = self.win.game_in_front() if self.win.give_back() else None
         return g
+
+    def return_to_dash(self):
+        """You had switched to the dash: come back to it after the key, so you can go on clicking."""
+        if self.back_to:
+            time.sleep(0.05)
+            self.win.activate(self.back_to)
+            time.sleep(0.05)
+            self.win.take_focus(self.back_to)
+            self.back_to = None
 
     def press(self, w, d):
         action, hold = str(d.get("action") or ""), d.get("hold") or 60
@@ -839,6 +883,7 @@ class App(QObject):
                     why = self.kb.press(codes, hold, self.win.game_in_front)
             except Exception as e:
                 why = "couldn't: %s" % e
+            self.return_to_dash()
             log(("did not press " if why else "pressed ") + action[:60] + (" (%s)" % keys_said if keys_said else "") + (" - " + why if why else " in " + build))
             self.later.emit(lambda: w.send(type="pressed", action=action, ok=not why, why=why or ""))
         threading.Thread(target=run, daemon=True).start()
@@ -853,6 +898,7 @@ class App(QObject):
                 self.later.emit(lambda: (self.qt.clipboard().setText("/showlocation"), done.set()))
                 done.wait(2)
                 why = self.kb.locate(self.win.game_in_front)
+            self.return_to_dash()
             log("send location: " + ("not sent - " + why if why else "sent /showlocation"))
             self.later.emit(lambda: w.send(type="pressed", action="locate", ok=not why, why=why or ""))
         threading.Thread(target=run, daemon=True).start()
@@ -1025,7 +1071,7 @@ class App(QObject):
         if not os.path.isfile(os.path.join(ROOT, "app", "index.html")) or not glob.glob(os.path.join(ROOT, "server", "dash_server.py*")):
             QMessageBox.critical(None, "Spooner Systems", "This isn't the Spooner Systems folder:\n" + ROOT)
             return 1
-        self.port = self.pick_port()
+        self.port, self.pressed_at, self.back_to = self.pick_port(), 0.0, None
         if self.cfg.get("smooth", True) is False and not os.path.exists(perf.FILE):       # how 0.2.11.4 and before did it
             perf.write(perf.FILE, {"mfd": "off"})
         self.speed, self.main = perf.settings(), None

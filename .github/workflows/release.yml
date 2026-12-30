@@ -77,7 +77,7 @@ jobs:
       - name: Install the wrapper
         run: |
           sudo apt-get update
-          sudo apt-get install -y ./p/*.deb xvfb openbox xdotool python3-venv
+          sudo apt-get install -y ./p/*.deb xvfb openbox mutter dbus-daemon xdotool python3-venv
           python3 -m venv /tmp/v && /tmp/v/bin/pip install -q -r tests/requirements.txt
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Run the real app through it
@@ -88,6 +88,8 @@ jobs:
           mkdir /tmp/app
           curl -fsSL --retry 3 "https://github.com/citizenspooner/SpoonerSystems-Beta/archive/refs/tags/v$APP.tar.gz" | tar xz --strip-components=1 -C /tmp/app
           /tmp/v/bin/python tests/compat.py /usr/lib/spooner-systems-linux /tmp/app
+          echo "---- the same with GNOME's window manager"
+          WM=mutter /tmp/v/bin/python tests/compat.py /usr/lib/spooner-systems-linux /tmp/app
 
   # does it install and start on each system?
   test:
@@ -126,6 +128,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: packages
@@ -140,22 +143,7 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag is already published. A wrapper-only fix needs REVISION: see packaging/version.sh."; exit
           fi
-          cat > notes.md <<N
-          **Unofficial** Linux wrapper for [Spooner Systems](https://github.com/citizenspooner/SpoonerSystems-Beta). Not made, checked or supported by CitizenSpooner.
-
-          | Your system | Install |
-          |---|---|
-          | Ubuntu 24.04+, Debian 13 | \`sudo apt install ./spooner-systems-linux-$VERSION-x86_64.deb\` |
-          | RHEL 10, Alma, Rocky, Fedora | \`sudo dnf install ./spooner-systems-linux-$VERSION-x86_64.rpm\` |
-          | CachyOS, Arch | \`sudo pacman -U spooner-systems-linux-$VERSION-x86_64.pkg.tar.zst\` |
-          | Bazzite, anything else | unpack the \`.tar.gz\`, then \`./install.sh\` (without sudo) |
-
-          Spooner Systems itself isn't included. The first start downloads it from its official page (about 940 MB) and sets it up.
-
-          **Spooner Systems belongs to CitizenSpooner, who holds all rights to it.** Only the Linux wrapper is mine, under the LGPL v3.
-
-          Includes Qt and PySide6 under the LGPL v3. [Licenses and where to get the source code](https://github.com/$GH_REPO/blob/$tag/THIRD-PARTY-NOTICES.md)
-          N
+          sed "s/@VERSION@/$VERSION/g" packaging/release-notes.md > notes.md
           gh release create "$tag" p/* --target "$GITHUB_SHA" --title "Linux wrapper $VERSION (unofficial)" --notes-file notes.md
 
   # opens an issue with the end of each failed log in it

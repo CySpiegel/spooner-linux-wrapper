@@ -82,6 +82,27 @@ class Windows:
             except Exception:
                 return None
 
+    def take_focus(self, wid, when=0):
+        """Give one of our own windows the keyboard. The game then lets go of the mouse."""
+        from Xlib import X
+        with self.lock:
+            try:
+                self.d.create_resource_object("window", wid).set_input_focus(X.RevertToParent, when)
+                self.d.flush()
+            except Exception:
+                pass
+
+    def button_down(self):
+        with self.lock:
+            try:
+                return bool(self.root.query_pointer().mask & 0x700)
+            except Exception:
+                return False
+
+    def atom(self, name):
+        with self.lock:
+            return self.d.get_atom(name) if self.d else 0
+
     def activate(self, wid):
         from Xlib import X
         from Xlib.protocol import event

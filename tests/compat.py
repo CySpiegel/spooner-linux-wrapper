@@ -73,7 +73,11 @@ def main():
 
     start(["Xvfb", DISPLAY, "-screen", "0", "1920x1080x24"], "x.log")
     time.sleep(2)
-    start(["openbox"], "wm.log")
+    if os.environ.get("WM") == "mutter":                 # GNOME's
+        start(["dbus-run-session", "--", "mutter", "--x11"], "wm.log")
+        time.sleep(4)
+    else:
+        start(["openbox"], "wm.log")
     time.sleep(1)
     exe = "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Bin64\\StarCitizen.exe"
     start([exe, HERE + "/fakegame.py", app, KEYS], "game.log", WINEPREFIX=home + "/Games/star-citizen",
@@ -115,6 +119,34 @@ def main():
     with open(KEYS) as f:
         pressed = [ln for ln in f if ln.startswith("down")]
     check("a button presses its key in the game", said and said.get("ok") and pressed, said)
+
+    # switching to the dash: the game must let go of the mouse
+    def x(cmd):
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, env=dict(os.environ, DISPLAY=DISPLAY)).stdout.split()
+
+    def front():
+        return " ".join(x("xdotool getactivewindow getwindowname")).strip()
+
+    def said_by_game(word):
+        with open(KEYS) as f:
+            return sum(ln.startswith(word) for ln in f)
+    dash = x("xdotool search --name '^Spooner Systems$'")[-1]
+    js("(window.taps=0,addEventListener('pointerdown',()=>taps++,true),1)")
+    check("the game is in front first", front() == "Star Citizen", front())
+    x("xdotool windowactivate " + dash)
+    time.sleep(1.5)
+    check("switching to the dash gives it the focus", front() == "Spooner Systems", front())
+    at = dict(v.split("=") for v in x("xdotool getwindowgeometry --shell " + dash))
+    clicks = said_by_game("click")
+    x("xdotool mousemove %d %d click 1" % (int(at["X"]) + int(at["WIDTH"]) // 2, int(at["Y"]) + int(at["HEIGHT"]) - 30))
+    time.sleep(1)
+    check("clicks then reach the dash, not the game", js("taps") == 1 and said_by_game("click") == clicks, js("taps"))
+    downs = said_by_game("down")
+    said = js("""new Promise(r=>{chrome.webview.addEventListener('message',e=>{const d=JSON.parse(e.data);if(d.type==='pressed'&&d.action==='v_lights')r(d)});
+      chrome.webview.postMessage(JSON.stringify({type:'press',action:'v_lights',hold:60}));setTimeout(()=>r(null),8000)})""")
+    time.sleep(1)
+    check("a button still presses its key in the game", said and said.get("ok") and said_by_game("down") > downs, said)
+    check("and the dash has the focus again after", front() == "Spooner Systems", front())
 
     with open(app + "/data/server.log", encoding="utf-8", errors="replace") as f:
         log = f.read()

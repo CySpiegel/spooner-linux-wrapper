@@ -44,4 +44,9 @@ log=open(sys.argv[2],'w',buffering=1)
 while True:
     e=d.next_event()
     if e.type in(2,3): log.write(('down ' if e.type==2 else 'up ')+str(e.detail-8)+'\n')
-    elif e.type in (9,10): log.write('focus %s\n'%(e.type==9))
+    elif e.type in (9,10):
+        log.write('focus %s\n'%(e.type==9))
+        if e.detail!=X.NotifyPointer:                # like Wine: holds the mouse while it has the keyboard
+            w.grab_pointer(True,X.ButtonPressMask,X.GrabModeAsync,X.GrabModeAsync,w,0,X.CurrentTime) if e.type==9 else d.ungrab_pointer(X.CurrentTime)
+            d.flush()
+    elif e.type==4: log.write('click\n')
