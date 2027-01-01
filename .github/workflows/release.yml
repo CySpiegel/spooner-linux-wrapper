@@ -118,8 +118,14 @@ jobs:
           INSTALL: ${{ matrix.install }}
         run: |
           # podman: the Bazzite image has more layers than docker can unpack
-          sudo -E podman run --rm --shm-size=1g --security-opt label=disable -e INSTALL -v "$PWD/p:/p:ro" "${{ matrix.image }}" \
-            bash -c 'set -e; eval "$INSTALL"; spooner-systems --selftest'
+          # three tries, each from scratch: a system's download servers are sometimes down for a moment
+          for try in 1 2 3; do
+            if sudo -E podman run --rm --shm-size=1g --security-opt label=disable -e INSTALL -v "$PWD/p:/p:ro" "${{ matrix.image }}" \
+              bash -c 'set -e; eval "$INSTALL"; spooner-systems --selftest'; then exit 0; fi
+            echo "try $try of 3 failed"
+            if [ $try -lt 3 ]; then sleep $((try * 90)); fi
+          done
+          exit 1
 
   release:
     needs: [check, compat, test]
@@ -127,6 +133,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,6 +156,17 @@ jobs:
           sed -e "s/@VERSION@/$VERSION/g" -e '/^@FIXED@$/{r fixed.md
           d}' packaging/release-notes.md > notes.md
           gh release create "$tag" p/* --target "$GITHUB_SHA" --title "Linux wrapper $VERSION (unofficial)" --notes-file notes.md
+
+      - name: Close the issues about earlier failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue list --state open --author "app/github-actions" --limit 50 --json number,title \
+            --jq '.[]|select(.title|startswith("Not released: "))|.number' | while read -r n; do
+            gh issue close "$n" --comment "Solved: a later build passed every test. $RUN"
+          done
 
   # opens an issue with the end of each failed log in it
   tell:
