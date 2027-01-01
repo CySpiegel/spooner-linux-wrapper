@@ -1,0 +1,5 @@
+- **0.2.13:** the dash couldn't be clicked after switching out of the game, because Star Citizen kept the mouse. Alt-Tab to the dash now makes the game let go of it.
+- **0.2.13:** after a dash button pressed its key in the game, the dash lost the focus. It now gets it back, so you can keep clicking.
+- **0.2.11.3:** the MFD screens were choppy. They now change as the game sends data, and you choose how smooth.
+- **0.2.11.3:** the installer seemed to do nothing on Bazzite when double-clicked.
+- **0.2.1:** signing in with Twitch or Discord didn't open the web browser.

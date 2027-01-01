@@ -134,6 +134,7 @@ jobs:
     permissions:
       contents: write
       issues: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -152,7 +153,7 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag is already published. A wrapper-only fix needs REVISION: see packaging/version.sh."; exit
           fi
-          packaging/fixed.sh > fixed.md
+          packaging/fixed.sh "$VERSION" > fixed.md
           sed -e "s/@VERSION@/$VERSION/g" -e '/^@FIXED@$/{r fixed.md
           d}' packaging/release-notes.md > notes.md
           gh release create "$tag" p/* --target "$GITHUB_SHA" --title "Linux wrapper $VERSION (unofficial)" --notes-file notes.md
@@ -163,10 +164,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh issue list --state open --author "app/github-actions" --limit 50 --json number,title \
-            --jq '.[]|select(.title|startswith("Not released: "))|.number' | while read -r n; do
+          gh api "repos/$GH_REPO/issues?state=open&per_page=100" \
+            --jq '.[]|select(.user.login=="github-actions[bot]" and (.title|startswith("Not released: ")))|.number' | while read -r n; do
             gh issue close "$n" --comment "Solved: a later build passed every test. $RUN"
           done
+
+      - name: Check that a failure report could read the logs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          DRY=1 WHICH=success packaging/report.sh "$GITHUB_RUN_ID" test > report.txt
+          head -c 1500 report.txt
+          ! grep -q 'the log could not be read' report.txt
 
   # opens an issue with the end of each failed log in it
   tell:

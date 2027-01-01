@@ -9,7 +9,9 @@ fi
 read_log() {
   for wait in 0 10 20 40; do
     sleep $wait
-    gh api "repos/$GH_REPO/actions/jobs/$1/logs" > "$body.log" && [ -s "$body.log" ] && { cat "$body.log"; return; }
+    { gh api "repos/$GH_REPO/actions/jobs/$1/logs" > "$body.log" ||
+      curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GH_REPO/actions/jobs/$1/logs" > "$body.log"; } &&
+      [ -s "$body.log" ] && { cat "$body.log"; return; }
   done
   return 1
 }
